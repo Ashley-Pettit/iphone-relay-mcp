@@ -3,8 +3,7 @@
 Ask Claude "any new texts?" or "text Sam I'm running late", and it works wherever your iPhone is.
 You don't need a Mac or Bluetooth.
 
-> **Early version:** tested with a pretend phone, not yet on a real iPhone. The steps on the phone may
-> need small changes on your iOS version.
+> **Tested on one iPhone with iOS 27:** reading and sending both worked. Other iOS versions may look a little different.
 
 ## How it works
 
@@ -31,19 +30,7 @@ npm run setup -- --country 44
 
 Your browser opens. Sign in to Cloudflare and click **Allow**. The terminal then shows a QR code.
 
-### Step 2: the iPhone
-
-Point the iPhone camera at the QR code and open the link in Safari. The page shows one step per screen,
-with a picture of what to tap.
-
-On iOS 27 with Apple Intelligence, you copy one description, paste it into Shortcuts, and your iPhone builds the
-shortcut for you. The description includes your private address. On other iPhones, the page has steps to do it by hand.
-
-Start with **Let Claude read new texts**. You can add **Let Claude send texts** later.
-
-To see the QR code again, run `npm run phone`.
-
-### Step 3: Claude
+### Step 2: Claude
 
 In the Claude desktop app, open **Settings > Developer > Edit Config**. Add this inside `mcpServers`, with the
 real path to this folder, then restart Claude:
@@ -52,7 +39,16 @@ real path to this folder, then restart Claude:
 "iphone": { "command": "node", "args": ["C:\\path\\to\\iphone-relay-mcp\\src\\server.js"] }
 ```
 
-Then ask Claude: "Any new texts?"
+### Step 3: the iPhone
+
+Point the iPhone camera at the QR code and open the link in Safari. The page shows one small job per screen, with
+a picture of what to tap.
+
+1. Do **Let Claude read new texts** first. It has 9 short screens.
+2. Ask Claude: "Any new texts?"
+3. Do **Let Claude send texts** if you want it. It has 16 short screens, and ends with a test text to yourself.
+
+To see the QR code again, run `npm run phone`. If you get stuck, send Claude a screenshot with the web address covered.
 
 ## What it can't do
 

@@ -16,7 +16,11 @@ const HTML = `<!doctype html>
   main { flex: 1; }
   h1 { font-size: 27px; line-height: 1.2; margin: 4px 0 10px; outline: none; }
   p { margin: 10px 0; }
+  ol { margin: 10px 0; padding-left: 1.5em; }
+  li { margin: 8px 0; padding-left: 4px; }
+  li::marker { font-weight: 700; }
   .small { font-size: 16px; opacity: .8; margin: 0; }
+  .tip { margin-top: 14px; }
   button { width: 100%; min-height: 54px; margin: 6px 0; padding: 10px 16px; font: inherit; font-weight: 600; border-radius: 14px;
     border: 1px solid var(--accent); background: none; color: var(--accent); }
   button.main { background: var(--accent); color: var(--on-accent); }
@@ -32,6 +36,9 @@ const HTML = `<!doctype html>
   .in { margin-left: 18px; }
   .line { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #48484a; margin: 6px -12px 0; padding: 6px 12px 0; }
   .ic { display: inline-block; width: 22px; height: 22px; border-radius: 6px; vertical-align: -5px; margin-right: 8px; }
+  .ic svg { display: block; }
+  .tok .ic { width: 18px; height: 18px; border-radius: 5px; vertical-align: -3px; margin-right: 5px; }
+  .pick { text-align: center; margin: 10px 0; }
   .green { background: #34c759; } .orange { background: #ff9500; } .grey { background: #8e8e93; }
   .tok { background: #1f3246; color: #6db3ff; border-radius: 7px; padding: 2px 8px; white-space: nowrap; }
   .sw { width: 46px; height: 27px; border-radius: 14px; background: #636366; padding: 2px; }
@@ -40,12 +47,13 @@ const HTML = `<!doctype html>
   .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
   .bar:last-child { margin-bottom: 0; }
   .round { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: #1c1c1e; border: 1px solid #48484a; font-size: 22px; line-height: 1; }
-  .round svg { width: 26px; height: 26px; }
   .arrow { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid #6db3ff; border-radius: 50%; color: #6db3ff; font-size: 16px; line-height: 1; margin-left: 6px; vertical-align: -5px; }
+  .arrow.open { transform: rotate(90deg); }
   .find { background: #2c2c2e; border-radius: 22px; padding: 6px 16px; margin-top: 10px; color: #d1d1d6; }
   .hit { outline: 3px solid var(--hit); outline-offset: 2px; }
   .tok.hit { margin: 0 6px; }
   .card.hit { outline-offset: 0; }
+  .sw.hit { margin-right: 4px; }
 </style>
 <main id="main"></main>
 <nav id="nav" hidden><button id="back">Back</button><button id="next" class="main">Next</button></nav>
@@ -56,83 +64,69 @@ const HTML = `<!doctype html>
   const key = sessionStorage.getItem('key');
   const address = (end) => location.origin + '/p/' + encodeURIComponent(key) + '/' + end;
 
-  // ---- pictures ---------------------------------------------------------------
+  // ---- pictures, drawn to match the Shortcuts app in iOS 27 ----------------------
 
-  const hit = (on) => (on ? ' hit' : '');
-  const tok = (words, on) => '<span class="tok' + hit(on) + '">' + words + '</span>';
-  const arrow = (on) => '<span class="arrow' + hit(on) + '">&rsaquo;</span>';
-  const card = (colour, words, inside) => '<div class="card' + (inside ? ' in' : '') + '"><span class="ic ' + colour + '"></span>' + words + '</div>';
-  const line = (left, right) => '<div class="line"><span>' + left + '</span>' + right + '</div>';
-  const sw = (on) => '<span class="sw' + (on ? ' on' : '') + '"></span>';
-  const find = (words, on) => '<div class="find' + hit(on) + '">' + words + '</div>';
-  const swirl = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' +
-    [0, 60, 120].map((a) => '<ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(' + a + ' 12 12)"/>').join('') + '</svg>';
-  const bar = (which) => '<div class="bar"><span class="round' + hit(which === 'save') + '">&lsaquo;</span><span>New Shortcut</span><span class="round' + hit(which === 'swirl') + '">' + swirl + '</span></div>';
-  const trigger = (words, row) => '<div class="card"><span class="ic green"></span>' + words + (row ?? '') + line('Automation', sw(true)) + line('Confirm Before Run', sw(false)) + '</div>';
-  const message = (on) => trigger('When I receive a message where', line(tok('Message') + ' contains ' + tok('&nbsp;&nbsp;', on), ''));
-  const getUrl = (words, on, more) => card('green', 'Get contents of ' + tok(words, on) + (more ?? ''));
-  const value = (name, on, from) => card('orange', 'Get ' + tok('Value') + ' for ' + tok(name, on) + ' in ' + tok('Contents of URL', from));
-  const ifBox = (on) => card('grey', 'If ' + tok('Dictionary Value') + ' ' + tok('has any value', on));
-  const sendBox = () => card('green', 'Send ' + tok('text') + ' to ' + tok('to') + arrow(), true);
-
-  // ---- what each step says ------------------------------------------------------
-
-  const PASTE = {
-    read: () => 'Build this in the shortcut I have open. If it already has the message trigger, keep it.' +
-      ' Trigger: when I receive a message and the message contains a single space. Run it automatically, without confirming.' +
-      ' Then add only one action, Get Contents of URL. URL: ' + address('in') +
-      ' Method: POST. Request Body: JSON, with two text fields. Field "sender" is the sender of the received message.' +
-      ' Field "text" is the content of the received message. Do not add anything else.',
-    send: () => 'Build this in the shortcut I have open, replacing any actions already in it. Name it Claude outbox.' +
-      ' Trigger: when I open an app. I will choose the apps. Run it automatically, without confirming.' +
-      ' Actions: 1. Get Contents of URL ' + address('next') + ' with method GET.' +
-      ' 2. Get the dictionary value for key "to" in Contents of URL. 3. Get the dictionary value for key "text" in Contents of URL.' +
-      ' 4. If the "text" value has any value, use Send Message to send it to the phone number in the "to" value, with Show Compose Sheet turned off.' +
-      ' Otherwise do nothing. Do not add anything else.',
-    in: () => address('in'),
-    next: () => address('next'),
+  const ICONS = {
+    get: ['green', 'M12 5v9m-4-4 4 4 4-4M6 13v5h12v-5'],
+    dict: ['orange', 'M7 5h10v14H7zM7 15h10'],
+    branch: ['grey', 'M12 19v-6L7 7m5 6 5-6'],
+    message: ['green', 'M12 6c-4 0-7 2-7 5 0 2 1 3 2 4l-1 3 4-2h2c4 0 7-2 7-5s-3-5-7-5z'],
+    app: ['grey', 'M7 7h10v10H7z'],
   };
+  const ic = (kind) => '<span class="ic ' + ICONS[kind][0] + '"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"><path d="' + ICONS[kind][1] + '"/></svg></span>';
+  const hit = (on) => (on ? ' hit' : '');
+  const tok = (words, on, kind) => '<span class="tok' + hit(on) + '">' + (kind ? ic(kind) : '') + words + '</span>';
+  const arrow = (on, open) => '<span class="arrow' + (open ? ' open' : '') + hit(on) + '">&rsaquo;</span>';
+  const card = (kind, words, cls) => '<div class="card ' + (cls ?? '') + '">' + ic(kind) + words + '</div>';
+  const line = (left, right) => '<div class="line"><span>' + left + '</span>' + right + '</div>';
+  const sw = (on, mark) => '<span class="sw' + (on ? ' on' : '') + hit(mark) + '"></span>';
+  const search = (words) => '<div class="find hit">' + words + '</div>';
+  const save = '<div class="bar"><span class="round hit">&lsaquo;</span></div>';
+  // While you are choosing a variable, Shortcuts shows each box's result as a label underneath it.
+  const pick = (kind, words, on) => '<div class="pick">' + tok(words, on, kind) + '</div>';
 
-  const copyStep = (what) => ({ h: 'Copy this', b: 'It tells your iPhone what to build.', copy: what });
-  const pasteStep = { h: 'Tap the swirl and paste', b: 'Go to Shortcuts. Tap the swirl, paste, and send it. Wait up to a minute.', pic: bar('swirl'), other: true };
+  const messageTrigger = (on) => card('message', 'When I receive a message where' + line(tok('Message') + ' contains ' + tok('&nbsp;&nbsp;', on), '') + line('Automation', sw(true)) + line('Confirm Before Run', sw(false)));
+  const getUrl = (words, on, more) => card('get', 'Get contents of ' + tok(words, on) + (more ?? ''));
+  const value = (name, o) => card('dict', 'Get ' + tok('Value') + ' for ' + tok(name, o?.name) + ' in ' + tok('Contents of URL', o?.from, o?.wrong ? 'dict' : 'get'));
+  const ifBox = (on) => card('branch', 'If ' + tok('Dictionary Value', false, 'dict') + ' ' + tok('has any value', on));
+  const otherwise = card('branch', 'Otherwise') + card('branch', 'End If');
+  const WORDS = tok('Dictionary Value', false, 'dict');
+  const NUMBER = tok('Contents of URL', false, 'dict');
+  const send = (words, number, more, cls) => card('message', 'Send ' + words + ' to ' + number + (more ?? ''), 'in ' + (cls ?? ''));
+
+  // ---- what each step says: one short job per screen ------------------------------
+
+  const findAction = (name) => ['Tap <b>Search</b> at the bottom.', 'Type <b>' + name + '</b>.', 'Tap it in the list.'];
+  const paste = (end) => ({ h: 'Paste your address', b: ['Tap <b>Copy</b> below.', 'In Shortcuts, tap <b>URL</b> and paste.'], pic: getUrl('URL', true), copy: end });
   const FLOWS = {
     read: [
-      { h: 'Open Shortcuts', b: 'Tap <b>+</b> to start a new shortcut. Then come back here.' },
-      copyStep('read'),
-      pasteStep,
-      { h: 'Make the top match this', b: 'There is one <b>space</b> in the small box. Then tap <b>&lsaquo;</b> to save.', pic: bar('save') + message(true) },
-      { h: 'Try it', b: 'Ask someone to text you <b>two or more words</b>.', check: 'received' },
+      { h: 'Start with Message', b: ['Open <b>Shortcuts</b>.', 'Tap <b>Automation</b>, then <b>+</b>.', 'Tap <b>Message</b>.'], note: "Can't see Automation? Tap <b>Library</b> first." },
+      { h: 'Type one space', b: ['Tap <b>Sender</b> and change it to <b>Message</b>.', 'Tap the small empty box.', 'Press the <b>space bar once</b>.'], pic: messageTrigger(true), note: 'Set the two switches like this too.' },
+      { h: 'Add the first box', b: findAction('Get Contents of URL'), pic: search('Search') },
+      paste('in'),
+      { h: 'Change GET to POST', b: ['Tap the small arrow.', 'Tap <b>GET</b> and pick <b>POST</b>.'], pic: getUrl('https://...', false, arrow(true, true) + line('Method', tok('POST', true)) + line('Request Body', tok('JSON'))) },
+      { h: 'Add who it is from', b: ['Tap <b>Add new field</b>, then <b>Text</b>.', 'On the left, type <b>sender</b>.', 'Tap the right side. Above the keyboard, tap <b>Shortcut Input</b>.', 'Tap <b>Shortcut Input</b> again and pick <b>Sender</b>.'], pic: card('get', 'Request Body' + line('sender', tok('Sender', true))) },
+      { h: 'Add what it says', b: ['Tap <b>Add new field</b>, then <b>Text</b>.', 'On the left, type <b>text</b>.', 'Tap the right side. Above the keyboard, tap <b>Shortcut Input</b>.'], pic: card('get', 'Request Body' + line('sender', tok('Sender')) + line('text', tok('Shortcut Input', true))) },
+      { h: 'Save it', b: ['Tap <b>&lsaquo;</b> at the top left.'], pic: save },
+      { h: 'Try it', b: ['Ask someone to text you <b>two or more words</b>.', 'Tap <b>Did it work?</b>'], check: 'received' },
     ],
     send: [
-      { h: 'Open Shortcuts', b: 'Tap <b>+</b> to start a new shortcut. If you already started one for sending, open that. Then come back here.' },
-      copyStep('send'),
-      pasteStep,
-      { h: 'Pick your apps', b: 'Tap <b>App</b> and pick two or three you open a lot. Set the switches like this.', pic: trigger('When I open ' + tok('App', true)) },
-      { h: 'Make the rest match this', b: 'Then tap <b>&lsaquo;</b> to save.', pic: getUrl('https://...') + value('to') + value('text') + ifBox() + sendBox() },
-      { h: 'Try it', b: 'Open one of the apps you picked. If your iPhone asks, tap <b>Always Allow</b>.', check: 'checked' },
-    ],
-    readByHand: [
-      { h: 'Start with Message', b: 'In Shortcuts, tap <b>Automation</b>, then <b>+</b>, then <b>Message</b>. If you can\\'t see Automation, tap <b>Library</b> first.' },
-      { h: 'Type one space', b: 'Tap <b>Sender</b> and change it to <b>Message</b>. Tap the small box and press the <b>space bar once</b>. Set the switches like this.', pic: message(true) },
-      { h: 'Find the action', b: 'Tap <b>Search</b> at the bottom. Type <b>Get Contents</b> and tap <b>Get Contents of URL</b>.', pic: find('Search', true) },
-      { h: 'Paste the address', b: 'Copy it here. In Shortcuts, tap <b>URL</b> and paste.', pic: getUrl('URL', true), copy: 'in' },
-      { h: 'Change it to POST', b: 'Tap the small arrow. Change <b>Method</b> to <b>POST</b>.', pic: '<div class="card"><span class="ic green"></span>Get contents of ' + tok('https://...') + arrow(true) + line('Method', tok('POST', true)) + line('Request Body', tok('JSON')) + '</div>' },
-      { h: 'Add the sender', b: 'Tap <b>Add new field</b>, then <b>Text</b>. Type <b>sender</b> on the left. On the right, tap <b>Shortcut Input</b> above the keyboard. Tap it again and pick <b>Sender</b>.', pic: '<div class="card">Request Body' + line('sender', tok('Sender', true)) + '</div>' },
-      { h: 'Add the words', b: 'Add another <b>Text</b> field. Type <b>text</b> on the left. On the right, tap <b>Shortcut Input</b>. Then tap <b>&lsaquo;</b> to save.', pic: '<div class="card">Request Body' + line('sender', tok('Sender')) + line('text', tok('Shortcut Input', true)) + '</div>' },
-      { h: 'Try it', b: 'Ask someone to text you <b>two or more words</b>.', check: 'received' },
-    ],
-    sendByHand: [
-      { h: 'Start with App', b: 'In Shortcuts, tap <b>Automation</b>, then <b>+</b>, then <b>App</b>. Pick two or three you open a lot. Set the switches like this.', pic: trigger('When I open ' + tok('App', true)) },
-      { h: 'Find the first action', b: 'Tap <b>Search</b> at the bottom. Type <b>Get Contents</b> and tap <b>Get Contents of URL</b>.', pic: find('Search', true) },
-      { h: 'Paste the address', b: 'Copy it here. In Shortcuts, tap <b>URL</b> and paste.', pic: getUrl('URL', true), copy: 'next' },
-      { h: 'Get the number', b: 'Search for <b>Get Dictionary Value</b> and tap it. Tap <b>Key</b>, type <b>to</b>, then tap the blue tick.', pic: value('to', true) },
-      { h: 'Get the words', b: 'Add <b>Get Dictionary Value</b> again. This time type <b>text</b>. If the end doesn\\'t say <b>Contents of URL</b>, tap it, then <b>Select Variable</b>, then the first green box.', pic: value('to') + value('text', true, true) },
-      { h: 'Add If', b: 'Search for <b>If</b> and tap it. Set it to <b>has any value</b>.', pic: value('text') + ifBox(true) },
-      { h: 'Add Send Message', b: 'Search for <b>Send Message</b> and tap it. Hold and drag it so it sits just under <b>If</b>.', pic: ifBox() + card('green', 'Send ' + tok('Message') + ' to ' + tok('Recipients'), true).replace('card in', 'card in hit') + card('grey', 'Otherwise') + card('grey', 'End If') },
-      { h: 'Put the words in', b: 'Tap <b>Message</b>, then <b>Select Variable</b>. Then tap the result under the <b>text</b> box.', pic: value('text', true) + card('green', 'Send ' + tok('Message', true) + ' to ' + tok('Recipients'), true) },
-      { h: 'Put the number in', b: 'Tap <b>Recipients</b>, then <b>Select Variable</b>. Then tap the result under the <b>to</b> box.', pic: value('to', true) + card('green', 'Send ' + tok('Dictionary Value') + ' to ' + tok('Recipients', true), true) },
-      { h: 'Send without asking', b: 'Tap the small arrow in Send Message. Turn this off. Then tap <b>&lsaquo;</b> to save.', pic: '<div class="card"><span class="ic green"></span>Send ' + tok('Dictionary Value') + ' to ' + tok('Dictionary Value') + arrow(true) + line('Show Compose Sheet', sw(false)) + '</div>' },
-      { h: 'Try it', b: 'Open one of the apps you picked. If your iPhone asks, tap <b>Always Allow</b>.', check: 'checked' },
+      { h: 'Start with App', b: ['Open <b>Shortcuts</b>.', 'Tap <b>Automation</b>, then <b>+</b>.', 'Tap <b>App</b>.', 'Pick two apps you open a lot, such as <b>Messages</b>.'], note: "Can't see Automation? Tap <b>Library</b> first." },
+      { h: 'Set the switches', b: ['Turn <b>Automation</b> on.', 'Turn the other switches off.'], pic: card('app', 'When ' + tok('Messages', false, 'message') + ' is ' + tok('Opened') + line('Automation', sw(true, true)) + line('Notify', sw(false))) },
+      { h: 'Add the first box', b: findAction('Get Contents of URL'), pic: search('Search') },
+      paste('next'),
+      { h: 'Add the number box', b: ['Tap <b>Search</b>. Find <b>Get Dictionary Value</b> and tap it.', 'Tap <b>Key</b> and type <b>to</b>.', 'Tap the blue tick.'], pic: value('to', { name: true }) },
+      { h: 'Add the words box', b: ['Find <b>Get Dictionary Value</b> again and tap it.', 'Tap <b>Key</b> and type <b>text</b>.', 'Tap the blue tick.'], pic: value('to') + value('text', { name: true, wrong: true }) },
+      { h: 'Is the icon green or orange?', b: ['Look at <b>Contents of URL</b> in the <b>text</b> box.', '<b>Green:</b> tap <b>Next</b> twice.', '<b>Orange:</b> tap it, then tap <b>Select Variable</b>.'], pic: value('to') + value('text', { from: true, wrong: true }), note: "Don't tap the grey &#10005;. It deletes the box." },
+      { h: 'Pick the green one', b: ['Tap the green label just under the <b>web address</b> box.'], pic: getUrl('https://...') + pick('get', 'Contents of URL', true) + value('to') + pick('dict', 'Contents of URL'), note: 'Both boxes should now have a green icon.' },
+      { h: 'Add If', b: ['Tap <b>Search</b>. Find <b>If</b> and tap it.', 'Set the end to <b>has any value</b>.'], pic: value('text') + ifBox(true) + otherwise, note: 'You only need one condition. Leave <b>+</b> alone.' },
+      { h: 'Add Send Message', b: findAction('Send Message'), pic: search('Search') },
+      { h: 'Drag it up', b: ['Press and hold the <b>Send</b> box.', 'Drag it between <b>If</b> and <b>Otherwise</b>.'], pic: ifBox() + send(tok('Message'), tok('Recipients'), '', 'hit') + otherwise },
+      { h: 'Put the words in', b: ['Tap <b>Message</b>, then <b>Select Variable</b>.', 'Tap the orange label just under the <b>text</b> box.'], pic: value('text') + pick('dict', 'Dictionary Value', true) + ifBox() + send(tok('Message', true), tok('Recipients')) },
+      { h: 'Put the number in', b: ['<b>Press and hold</b> Recipients for a second.', 'Tap <b>Select Variable</b>.', 'Tap the orange label just under the <b>to</b> box.'], pic: value('to') + pick('dict', 'Contents of URL', true) + value('text') + ifBox() + send(WORDS, tok('Recipients', true)), note: 'If a <b>To:</b> screen opens, tap &#10005; and hold for longer.' },
+      { h: 'Send without asking', b: ['Tap the small arrow in the <b>Send</b> box.', 'Turn off <b>Show Compose Sheet</b>.'], pic: send(WORDS, NUMBER, arrow(true, true) + line('Show Compose Sheet', sw(false, true))) },
+      { h: 'Does yours match?', b: ['Check the order and the icon colours.', 'Tap <b>&lsaquo;</b> at the top left to save.'], pic: save + getUrl('https://...') + value('to') + value('text') + ifBox() + send(WORDS, NUMBER) + otherwise, note: 'The blue names can be different. The icon colours matter.' },
+      { h: 'Try it', b: ['Ask Claude to text <b>your own number</b>.', 'Open one of the apps you picked.', 'If your iPhone asks, tap <b>Always Allow</b>.'], check: 'checked' },
     ],
   };
 
@@ -147,7 +141,7 @@ const HTML = `<!doctype html>
 
   async function copy(b, what) {
     try {
-      await navigator.clipboard.writeText(PASTE[what]());
+      await navigator.clipboard.writeText(address(what));
       b.textContent = 'Copied';
     } catch {
       b.textContent = "Couldn't copy. Open this page in Safari";
@@ -164,7 +158,7 @@ const HTML = `<!doctype html>
       if (what === 'received' && s.problem === 'text') out.textContent = 'Nearly. Your iPhone got through, but the words were missing. Go back and check the text field.';
       else if (what === 'received' && time && s.problem === 'sender') out.textContent = "It works, but it doesn't say who the text is from. Go back and check the sender field.";
       else if (what === 'received' && time) out.textContent = 'It works. Your iPhone passed on a text at ' + time + '.';
-      else if (time) out.textContent = 'Halfway there. Your iPhone last checked for texts to send at ' + time + '. To be sure it can send, ask Claude to text your own number, then open one of your apps.';
+      else if (time) out.textContent = 'Your iPhone last checked for texts to send at ' + time + '. If the test text arrived, sending works. If not, go back to Does yours match?';
       else out.textContent = 'Nothing yet. Wait a few seconds and tap again. Still nothing? Send Claude a screenshot of the shortcut, with the web address covered.';
     } catch {
       out.textContent = "Couldn't check. Make sure you're online, or scan the QR code again.";
@@ -183,7 +177,7 @@ const HTML = `<!doctype html>
     const steps = FLOWS[flow];
     if (!steps) {
       heading('Connect your iPhone to Claude');
-      make('p', 'Do reading first. Each screen is one small step, with the spot to tap outlined in orange.');
+      make('p', 'Do reading first. Each screen is one small job. The place to tap has an orange outline.');
       button('1. Let Claude read new texts', () => go('read', 0), 'main');
       button('2. Let Claude send texts', () => go('send', 0));
       return;
@@ -197,15 +191,17 @@ const HTML = `<!doctype html>
     const s = steps[n];
     make('p', 'Step ' + (n + 1) + ' of ' + steps.length, 'small');
     const title = heading(s.h);
-    make('p', s.b);
+    if (s.b.length > 1) make('ol', s.b.map((job) => '<li>' + job + '</li>').join(''));
+    else make('p', s.b[0]);
     if (s.pic) make('div', s.pic, 'pic').setAttribute('aria-hidden', 'true');
+    if (s.note) make('p', s.note, 'small');
     if (s.copy) button('Copy', (b) => copy(b, s.copy), 'main');
     if (s.check) {
       button('Did it work?', () => check(out, s.check), 'main');
       const out = make('p', '');
       out.setAttribute('role', 'status');
     }
-    if (s.other) button('No swirl, or it went wrong? Do it by hand', () => go(flow + 'ByHand', 0), 'link');
+    if (n && !s.check) make('p', 'Made a mistake? In Shortcuts, tap the curved <b>undo</b> arrow at the bottom left.', 'small tip');
     button('See all steps', () => go(flow, 'list'), 'link');
     nav.hidden = false;
     document.getElementById('back').onclick = () => (n ? go(flow, n - 1) : go(null, 0));
