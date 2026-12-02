@@ -162,7 +162,8 @@ export class Relay extends DurableObject {
     const m = this.rows("SELECT id, recipient, text FROM outbox WHERE state = 'waiting' ORDER BY at, rowid LIMIT 1")[0];
     if (!m) return {};
     this.sql.exec("UPDATE outbox SET state = 'collected', text = '', changed = ? WHERE id = ?", Date.now(), m.id);
-    return { to: m.recipient, text: m.text };
+    // Shortcuts is fussy about capitals, and the iPhone keyboard likes to add them.
+    return { to: m.recipient, text: m.text, To: m.recipient, Text: m.text };
   }
 
   // ---- computer side ------------------------------------------------------------

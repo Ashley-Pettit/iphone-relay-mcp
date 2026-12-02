@@ -33,7 +33,8 @@ Your browser opens. Sign in to Cloudflare and click **Allow**. The terminal then
 
 ### Step 2: the iPhone
 
-Point the iPhone camera at the QR code and open the link in Safari. The page shows one step per screen.
+Point the iPhone camera at the QR code and open the link in Safari. The page shows one step per screen,
+with a picture of what to tap.
 
 On iOS 27 with Apple Intelligence, you copy one description, paste it into Shortcuts, and your iPhone builds the
 shortcut for you. The description includes your private address. On other iPhones, the page has steps to do it by hand.

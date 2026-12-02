@@ -112,7 +112,7 @@ test('queues a message, and hands it to the phone once', async () => {
 
   // Two automations checking in together must not both get it.
   const got = await Promise.all([phone('next'), phone('next')]);
-  assert.deepEqual(got.filter((m) => m.text), [{ status: 200, to: '+447700900001', text: 'See you then' }]);
+  assert.deepEqual(got.filter((m) => m.text), [{ status: 200, to: '+447700900001', text: 'See you then', To: '+447700900001', Text: 'See you then' }]);
   assert.match((await tool('iphone_outbox')).text, /picked it up/);
   assert.equal((await tool('iphone_cancel_message', { id })).isError, true);
 
