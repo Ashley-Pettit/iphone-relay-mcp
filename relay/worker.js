@@ -24,6 +24,16 @@ async function sameSecret(given, expected) {
 
 const asText = (v) => (v == null ? '' : String(v)).trim();
 
+/** A shortcut built by hand or by AI may name its fields slightly differently. */
+function pick(body, names) {
+  const fields = Object.entries(body).map(([k, v]) => [k.trim().toLowerCase(), asText(v)]);
+  for (const name of names) {
+    const hit = fields.find(([k, v]) => k === name && v);
+    if (hit) return hit[1];
+  }
+  return '';
+}
+
 // The phone's addresses carry its key (/p/<key>/in), so there is only one thing to paste into Shortcuts.
 const PHONE_ROUTES = {
   in: { method: 'receive', verbs: ['POST'] },
@@ -107,32 +117,39 @@ export class Relay extends DurableObject {
     this.sql.exec("DELETE FROM outbox WHERE state != 'waiting' AND changed < ?", now - OUTBOX_DAYS * DAY);
   }
 
-  phoneDid(what) {
-    this.sql.exec('INSERT OR REPLACE INTO seen VALUES (?, ?)', what, Date.now());
+  phoneDid(what, at = Date.now()) {
+    this.sql.exec('INSERT OR REPLACE INTO seen VALUES (?, ?)', what, at);
   }
 
   /** When the phone last passed on a message and last checked for one to send. */
   status() {
-    const seen = Object.fromEntries(this.rows("SELECT who, at FROM seen WHERE who IN ('received', 'checked')").map((r) => [r.who, r.at]));
-    return { received: seen.received ?? null, checked: seen.checked ?? null };
+    const seen = Object.fromEntries(this.rows('SELECT who, at FROM seen').map((r) => [r.who, r.at]));
+    // What was missing from the latest delivery, so the phone guide can say what to fix.
+    const problem = (seen.noText ?? 0) > (seen.received ?? 0) ? 'text' : seen.received && seen.noSender === seen.received ? 'sender' : null;
+    return { received: seen.received ?? null, checked: seen.checked ?? null, problem };
   }
 
   // ---- phone side ---------------------------------------------------------------
 
   async receive(body) {
-    const text = asText(body.text).slice(0, MAX_TEXT);
-    const sender = asText(body.sender).slice(0, 200);
-    const number = asText(body.number).slice(0, 200);
-    if (!text) return { status: 400, error: '"text" is empty' };
-    if (!sender && !number) return { status: 400, error: '"sender" is empty' };
+    const text = pick(body, ['text', 'content', 'message', 'body']).slice(0, MAX_TEXT);
+    const number = pick(body, ['number', 'phone']).slice(0, 200);
+    const named = pick(body, ['sender', 'from', 'name']).slice(0, 200);
+    if (!text) {
+      this.phoneDid('noText');
+      return { status: 400, error: '"text" is empty' };
+    }
+    // Better to keep a text with no name than to lose it.
+    const sender = named || number ? named : 'Unknown sender';
 
-    this.phoneDid('received');
+    const now = Date.now();
+    this.phoneDid('received', now);
+    if (!named && !number) this.phoneDid('noSender', now);
     const hash = [...new Uint8Array(await sha256(JSON.stringify([sender, number, text])))].map((b) => b.toString(16).padStart(2, '0')).join('');
     await this.scheduleTidy();
     this.tidy();
     if (this.rows('SELECT 1 FROM recent WHERE hash = ?', hash).length) return { ok: true, repeat: true };
     if (this.rows('SELECT COUNT(*) AS n FROM inbox')[0].n >= MAX_INBOX) return { status: 507, error: 'mailbox full' };
-    const now = Date.now();
     this.sql.exec('INSERT INTO recent VALUES (?, ?)', hash, now);
     this.sql.exec('INSERT INTO inbox VALUES (?, ?, ?, ?, ?)', crypto.randomUUID(), now, sender, number, text);
     return { ok: true };

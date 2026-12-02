@@ -1,4 +1,4 @@
-// Step-by-step guide, opened on the iPhone by scanning the QR code from `npm run phone`.
+// Phone guide, one step per screen, opened by scanning the QR code from `npm run phone`.
 // The key is in the part of the address after "#", which browsers never send to the server. It is taken out of
 // the address bar and kept for this tab only, because switching to Shortcuts and back can reload the page.
 const HTML = `<!doctype html>
@@ -8,107 +8,157 @@ const HTML = `<!doctype html>
 <meta name="robots" content="noindex">
 <title>Connect your iPhone to Claude</title>
 <style nonce="NONCE">
-  :root { color-scheme: light dark; --line: #8885; --soft: #8881; --accent: #0a66d8; }
-  @media (prefers-color-scheme: dark) { :root { --accent: #7ab7ff; } }
+  :root { color-scheme: light dark; --line: #8886; --accent: #0a5fc7; --on-accent: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #7ab7ff; --on-accent: #06203f; } }
   * { box-sizing: border-box; }
-  body { font: 17px/1.5 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 36rem; padding: 24px 16px 64px; }
-  h1 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; }
-  h2 { font-size: 21px; line-height: 1.25; margin: 40px 0 4px; }
-  p { margin: 8px 0; }
-  ol { list-style: none; margin: 16px 0; padding: 0; counter-reset: step; }
-  li { counter-increment: step; position: relative; padding: 12px 0 12px 44px; border-top: 1px solid var(--line); }
-  li::before { content: counter(step); position: absolute; left: 0; top: 11px; width: 28px; height: 28px; border-radius: 50%;
-    background: var(--soft); border: 1px solid var(--line); font-weight: 600; font-size: 15px; line-height: 26px; text-align: center; }
-  code { font: 600 16px/1.4 ui-monospace, monospace; background: var(--soft); border-radius: 6px; padding: 2px 7px; }
-  button { display: block; width: 100%; min-height: 48px; margin: 10px 0 4px; padding: 10px 16px; font: inherit; font-weight: 600;
-    border: 1px solid var(--accent); border-radius: 12px; background: none; color: var(--accent); }
-  .hint { opacity: .75; font-size: 15px; }
+  body { font: 20px/1.45 -apple-system, system-ui, sans-serif; margin: 0 auto; max-width: 32rem; min-height: 100dvh;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+  main { flex: 1; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 8px 0 12px; outline: none; }
+  p { margin: 12px 0; }
+  .small { font-size: 16px; opacity: .8; }
+  button { width: 100%; min-height: 56px; margin: 8px 0; padding: 12px 16px; font: inherit; font-weight: 600; border-radius: 14px;
+    border: 1px solid var(--accent); background: none; color: var(--accent); }
+  button.main { background: var(--accent); color: var(--on-accent); }
+  button.link { border: 0; min-height: 44px; font-size: 16px; font-weight: 400; text-decoration: underline; }
+  nav { display: flex; gap: 12px; }
+  svg { width: 1.5em; height: 1.5em; vertical-align: -.4em; }
   [hidden] { display: none; }
 </style>
-
-<h1>Connect your iPhone to Claude</h1>
-<p id="missing" hidden>This page needs its key. Scan the QR code on your computer again.</p>
-
-<main id="guide" hidden>
-<p>Do Part 1 first. Part 2 can wait for another day. Go back and forth between this page and the <b>Shortcuts</b> app, one step at a time.</p>
-
-<h2>Part 1: let Claude read new texts</h2>
-<p class="hint">About 5 minutes</p>
-<ol>
-  <li>Open the <b>Shortcuts</b> app. Tap <b>Automation</b>, then <b>+</b>.<br><span class="hint">Can't see Automation? Tap Library first.</span></li>
-  <li>Tap <b>Message</b>.</li>
-  <li>Tap <b>Message Contains</b>. Press the <b>space bar once</b>, then tap <b>Done</b>.<br><span class="hint">If it only shows Sender, tap Sender and change it to Message.</span></li>
-  <li>Let it run by itself. Choose <b>Run Immediately</b>, or turn off <b>Confirm Before Run</b>. You'll see one or the other. Tap <b>Next</b> if it's there.</li>
-  <li>Tap <b>New Blank Automation</b> if it's offered. Search for <b>Get Contents of URL</b> and tap it.</li>
-  <li>Tap this button, go back to Shortcuts, tap the word <b>URL</b> and paste.
-    <button data-copy="in">Copy the reading address</button></li>
-  <li>Tap the small <b>arrow</b> in that box to open more options. Set <b>Method</b> to <b>POST</b> and <b>Request Body</b> to <b>JSON</b>.</li>
-  <li>Tap <b>Add new field</b>, then <b>Text</b>. On the left type <code>sender</code>. Tap the right side and choose <b>Shortcut Input</b> above the keyboard. Now tap the words <b>Shortcut Input</b> and choose <b>Sender</b>.</li>
-  <li>Add one more <b>Text</b> field. On the left type <code>text</code>. On the right choose <b>Shortcut Input</b> again, tap it, and this time choose <b>Content</b>.</li>
-  <li>Tap <b>Done</b>.</li>
-  <li>Ask someone to text you <b>two or more words</b>. Then check here.
-    <button data-check="received">Did it work?</button><p role="status"></p></li>
-</ol>
-
-<h2>Part 2: let Claude send texts</h2>
-<p class="hint">About 5 minutes. A text goes out when you open an app you choose in step 9.</p>
-<ol>
-  <li>In Shortcuts, tap <b>Shortcuts</b> or <b>Library</b>, then <b>+</b>. Tap the name at the top and rename it <b>Claude outbox</b>.</li>
-  <li>Search for <b>Get Contents of URL</b> and tap it. Tap this button, then paste over the word <b>URL</b>. Leave its other options alone.
-    <button data-copy="next">Copy the sending address</button></li>
-  <li>Add <b>Get Dictionary Value</b>. Where it says <b>Key</b>, type <code>to</code>.</li>
-  <li>Add <b>Get Dictionary Value</b> again. For <b>Key</b>, type <code>text</code>. If its last word isn't <b>Contents of URL</b>, tap that word, choose <b>Select Variable</b>, and tap <b>Contents of URL</b>.</li>
-  <li>Add <b>If</b>. Tap <b>Condition</b> and choose <b>has any value</b>.</li>
-  <li>Add <b>Send Message</b> and drag it to just under <b>If</b>, above <b>Otherwise</b>.</li>
-  <li>In Send Message, tap <b>Message</b>, choose <b>Select Variable</b>, and tap the result of the <code>text</code> box. Then tap <b>Recipients</b>, choose <b>Select Variable</b>, and tap the result of the <code>to</code> box.</li>
-  <li>Tap the small <b>arrow</b> in Send Message. Turn off <b>Show Compose Sheet</b> or <b>Show When Run</b>. Tap <b>Done</b>.</li>
-  <li>Tap <b>Automation</b>, then <b>+</b>, then <b>App</b>. Pick two or three apps you open a lot, and choose <b>Is Opened</b>.</li>
-  <li>Let it run by itself, the same way as Part 1 step 4. Then pick <b>Claude outbox</b>. If you get a blank page instead, add <b>Run Shortcut</b> and pick it there.</li>
-  <li>Open one of those apps, then check here. If the iPhone asks for permission, tap <b>Always Allow</b>.
-    <button data-check="checked">Did it work?</button><p role="status"></p></li>
-</ol>
-<p>Finished? Close this page. To try sending, ask Claude to text your own number, then open one of your apps.</p>
-</main>
-
+<main id="main"></main>
+<nav id="nav" hidden><button id="back">Back</button><button id="next" class="main">Next</button></nav>
 <script nonce="NONCE">
   const fromLink = decodeURIComponent(location.hash.slice(1));
-  if (fromLink) sessionStorage.setItem('key', fromLink);
+  if (fromLink) { sessionStorage.setItem('key', fromLink); sessionStorage.removeItem('at'); }
   history.replaceState(null, '', location.pathname);
   const key = sessionStorage.getItem('key');
-  document.getElementById(key ? 'guide' : 'missing').hidden = false;
   const address = (end) => location.origin + '/p/' + encodeURIComponent(key) + '/' + end;
 
-  for (const b of document.querySelectorAll('[data-copy]')) {
-    const label = b.textContent;
-    b.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(address(b.dataset.copy));
-        b.textContent = 'Copied. Now paste it in Shortcuts';
-      } catch {
-        b.textContent = "Couldn't copy. Open this page in Safari";
-      }
-      setTimeout(() => { b.textContent = label; }, 4000);
-    };
+  const SWIRL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" role="img" aria-label="swirl">' +
+    [0, 60, 120].map((a) => '<ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(' + a + ' 12 12)"/>').join('') + '</svg>';
+
+  const PASTE = {
+    read: () => 'Build this in the shortcut I have open. If it already has the message trigger, keep it.' +
+      ' Trigger: when I receive a message and the message contains a single space. Run it automatically, without confirming.' +
+      ' Then add only one action, Get Contents of URL. URL: ' + address('in') +
+      ' Method: POST. Request Body: JSON, with two text fields. Field "sender" is the sender of the received message.' +
+      ' Field "text" is the content of the received message. Do not add anything else.',
+    send: () => 'Make a shortcut called Claude outbox. Trigger: when I open an app. I will choose the apps.' +
+      ' Run it automatically, without confirming. Actions: 1. Get Contents of URL ' + address('next') + ' with method GET.' +
+      ' 2. Get the dictionary value for key "to" from that result. 3. Get the dictionary value for key "text" from the same result.' +
+      ' 4. If the "text" value has any value, use Send Message to send it to the phone number in the "to" value, with Show Compose Sheet turned off.' +
+      ' Otherwise do nothing. Do not add anything else.',
+    in: () => address('in'),
+    next: () => address('next'),
+  };
+
+  const askAI = { h: 'Paste it', b: 'In Shortcuts, tap the swirl ' + SWIRL + ' at the top right. If a typing box is already showing, use that.<br><br>Paste, then send it. Give it up to a minute.', other: true };
+  const FLOWS = {
+    read: [
+      { h: 'Open Shortcuts', b: 'Is <b>When I receive a message</b> already on your screen there? Leave it open.<br><br>If not, tap <b>+</b> to start a new one.<br><br>Then come back here.' },
+      { h: 'Copy this', b: 'It tells your iPhone what to build.', copy: 'read', label: 'Copy' },
+      askAI,
+      { h: 'Check the two switches', b: '<b>Automation</b> should be <b>on</b>.<br><b>Confirm Before Run</b> should be <b>off</b>.<br><br>Then tap <b>&lt;</b> at the top left to save.' },
+      { h: 'Try it', b: 'Ask someone to text you <b>two or more words</b>. Then tap this.', check: 'received' },
+    ],
+    send: [
+      { h: 'Start a new shortcut', b: 'Open <b>Shortcuts</b> and tap <b>+</b>.<br><br>Then come back here.' },
+      { h: 'Copy this', b: 'It tells your iPhone what to build.', copy: 'send', label: 'Copy' },
+      askAI,
+      { h: 'Pick your apps', b: 'In the top box, tap <b>App</b> and pick two or three apps you open a lot.<br><br><b>Automation</b> should be <b>on</b>. <b>Confirm Before Run</b> should be <b>off</b>.<br><br>Then tap <b>&lt;</b> to save.' },
+      { h: 'Try it', b: 'Open one of those apps. If your iPhone asks, tap <b>Always Allow</b>. Then tap this.', check: 'checked' },
+    ],
+    readByHand: [
+      { h: 'Find the action', b: 'In Shortcuts, with <b>When I receive a message</b> on screen, tap <b>Search</b> at the bottom.<br><br>Type <b>Get Contents</b>, then tap <b>Get Contents of URL</b>.' },
+      { h: 'Copy the address', b: 'Then in Shortcuts, tap the word <b>URL</b> in the new box and paste.', copy: 'in', label: 'Copy' },
+      { h: 'Change the method', b: 'Tap the small <b>arrow</b> in the same box.<br><br>Change <b>Method</b> from GET to <b>POST</b>.' },
+      { h: 'Add who it is from', b: 'Under <b>Request Body</b>, tap <b>Add new field</b>, then <b>Text</b>.<br><br>On the left type <b>sender</b>.' },
+      { h: 'Fill it in', b: 'Tap the right side, then tap <b>Shortcut Input</b> above the keyboard.<br><br>Tap <b>Shortcut Input</b> where it landed, and pick <b>Sender</b>.' },
+      { h: 'Add the words', b: 'Tap <b>Add new field</b>, then <b>Text</b>, once more.<br><br>On the left type <b>text</b>. On the right tap <b>Shortcut Input</b>.' },
+      { h: 'Try it', b: 'Tap <b>&lt;</b> to save. Ask someone to text you <b>two or more words</b>. Then tap this.', check: 'received' },
+    ],
+    sendByHand: [
+      { h: 'Get the waiting text', b: 'In a new shortcut, add <b>Get Contents of URL</b>. Paste this over the word <b>URL</b>.', copy: 'next', label: 'Copy' },
+      { h: 'Get the number', b: 'Add <b>Get Dictionary Value</b>.<br><br>Where it says <b>Key</b>, type <b>to</b>.' },
+      { h: 'Get the words', b: 'Add <b>Get Dictionary Value</b> again. For <b>Key</b>, type <b>text</b>.<br><br>The last word in the box should be <b>Contents of URL</b>. If not, tap it, then <b>Select Variable</b>, then tap <b>Contents of URL</b>.' },
+      { h: 'Only if there is one', b: 'Add <b>If</b>. Tap <b>Condition</b> and pick <b>has any value</b>.' },
+      { h: 'Send it', b: 'Add <b>Send Message</b>. Drag it to just under <b>If</b>.' },
+      { h: 'Fill in the message', b: 'Tap <b>Message</b>, then <b>Select Variable</b>, then the result of the <b>text</b> box.<br><br>Tap <b>Recipients</b>, then <b>Select Variable</b>, then the result of the <b>to</b> box.' },
+      { h: 'Send without asking', b: 'Tap the small <b>arrow</b> in Send Message. Turn off <b>Show Compose Sheet</b>.' },
+      { h: 'When to run it', b: 'Tap <b>Search</b>, find the <b>App</b> automation, and pick two or three apps you open a lot.<br><br>Turn <b>Automation</b> on and <b>Confirm Before Run</b> off. Tap <b>&lt;</b> to save.' },
+      { h: 'Try it', b: 'Open one of those apps. If your iPhone asks, tap <b>Always Allow</b>. Then tap this.', check: 'checked' },
+    ],
+  };
+
+  const main = document.getElementById('main');
+  const nav = document.getElementById('nav');
+  const make = (tag, html, cls) => { const e = document.createElement(tag); e.innerHTML = html; if (cls) e.className = cls; main.append(e); return e; };
+  const button = (label, run, cls) => { const b = make('button', '', cls); b.textContent = label; b.onclick = () => run(b); return b; };
+  const go = (flow, step) => { sessionStorage.setItem('at', JSON.stringify([flow, step])); show(true); };
+
+  async function copy(b, what) {
+    try {
+      await navigator.clipboard.writeText(PASTE[what]());
+      b.textContent = 'Copied';
+    } catch {
+      b.textContent = "Couldn't copy. Open this page in Safari";
+    }
   }
 
-  const NOT_YET = {
-    received: 'Nothing yet. Check the text had a space in it, and that steps 3 to 9 match what you see in Shortcuts.',
-    checked: 'Nothing yet. Open Claude outbox in Shortcuts and tap play. If that works, look at steps 9 and 10 again.',
-  };
-  for (const b of document.querySelectorAll('[data-check]')) {
-    b.onclick = async () => {
-      const out = b.nextElementSibling;
-      out.textContent = 'Checking...';
-      try {
-        const res = await fetch(address('status'));
-        if (!res.ok) throw new Error();
-        const at = (await res.json())[b.dataset.check];
-        out.textContent = at ? 'Yes, it works. Last heard from your iPhone: ' + new Date(at).toLocaleString() + '.' : NOT_YET[b.dataset.check];
-      } catch {
-        out.textContent = "Couldn't check. Make sure you're online, or scan the QR code again.";
-      }
-    };
+  async function check(out, what) {
+    out.textContent = 'Checking...';
+    try {
+      const res = await fetch(address('status'));
+      if (!res.ok) throw new Error();
+      const s = await res.json();
+      if (what === 'received' && s.problem === 'text') out.textContent = 'Nearly. Your iPhone got through, but the words were missing. Tell Claude: "the text field is empty".';
+      else if (what === 'received' && s.received && s.problem === 'sender') out.textContent = "It works, but it doesn't say who the text is from. Tell Claude: \\"the sender field is empty\\".";
+      else if (s[what]) out.textContent = 'It works. Last heard from your iPhone at ' + new Date(s[what]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+      else out.textContent = 'Nothing yet. Wait a few seconds and try again. Still nothing? Send Claude a screenshot of the shortcut, with the web address covered.';
+    } catch {
+      out.textContent = "Couldn't check. Make sure you're online, or scan the QR code again.";
+    }
   }
+
+  function show(moved) {
+    main.textContent = '';
+    nav.hidden = true;
+    if (!key) {
+      make('h1', 'Scan the QR code again');
+      make('p', 'This page has lost its key. The QR code is on your computer.');
+      return;
+    }
+    const [flow, n] = JSON.parse(sessionStorage.getItem('at') ?? '[null,0]');
+    const steps = FLOWS[flow];
+    if (!steps) {
+      make('h1', 'Connect your iPhone to Claude');
+      make('p', 'Start with reading. It takes a few minutes.');
+      button('Let Claude read new texts', () => go('read', 0), 'main');
+      button('Let Claude send texts', () => go('send', 0));
+      return;
+    }
+    const s = steps[n];
+    make('p', 'Step ' + (n + 1) + ' of ' + steps.length, 'small');
+    const title = make('h1', s.h);
+    title.tabIndex = -1;
+    make('p', s.b);
+    if (s.copy) button(s.label, (b) => copy(b, s.copy), 'main');
+    if (s.check) {
+      const b = button('Did it work?', () => check(out, s.check), 'main');
+      const out = make('p', '');
+      out.setAttribute('role', 'status');
+    }
+    if (s.other) button('No swirl, or it got it wrong? Do it by hand', () => go(flow + 'ByHand', 0), 'link');
+    nav.hidden = false;
+    document.getElementById('back').onclick = () => (n ? go(flow, n - 1) : go(null, 0));
+    const next = document.getElementById('next');
+    const last = n === steps.length - 1;
+    next.textContent = last ? 'Finish' : 'Next';
+    next.className = s.copy || s.check ? '' : 'main';
+    next.onclick = () => (last ? go(null, 0) : go(flow, n + 1));
+    if (moved) { scrollTo(0, 0); title.focus(); }
+  }
+  show(false);
 </script>
 </html>`;
 

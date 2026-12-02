@@ -93,6 +93,17 @@ test('reads messages the phone passes on, then clears them from the relay', asyn
   assert.ok((await phone('status')).received);
 });
 
+test('copes with a shortcut that is slightly wrong, and says what is missing', async () => {
+  assert.equal((await phone('status')).problem, 'text'); // the blank message in the test above
+  assert.equal((await phone('in', { From: 'Cara Example', Message: 'Different field names' })).status, 200);
+  assert.equal((await phone('status')).problem, null);
+  assert.equal((await phone('in', { sender: '', text: 'No name on this' })).status, 200);
+  assert.equal((await phone('status')).problem, 'sender');
+  const read = (await tool('iphone_read_messages', { limit: 2 })).text;
+  assert.match(read, /Cara Example: Different field names\n.*Unknown sender: No name on this/);
+  assert.ok((await tool('iphone_send_message', { to: 'Unknown sender', message: 'Hi' })).isError);
+});
+
 test('queues a message, and hands it to the phone once', async () => {
   const queued = await tool('iphone_send_message', { to: 'alice example', message: 'See you then' });
   assert.match(queued.text, /Queued for Alice Example \(\+447700900001\)\. Not sent yet/);

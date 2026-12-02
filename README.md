@@ -33,11 +33,12 @@ Your browser opens. Sign in to Cloudflare and click **Allow**. The terminal then
 
 ### Step 2: the iPhone
 
-Point the iPhone camera at the QR code and open the link in Safari. The page shows you what to tap, one step
-at a time, with buttons to copy what you need and to check that it worked.
+Point the iPhone camera at the QR code and open the link in Safari. The page shows one step per screen.
 
-- **Part 1** lets Claude read new texts. Do this first.
-- **Part 2** lets Claude send texts. You can leave it for later.
+On iOS 27 with Apple Intelligence, you copy one description, paste it into Shortcuts, and your iPhone builds the
+shortcut for you. The description includes your private address. On other iPhones, the page has steps to do it by hand.
+
+Start with **Let Claude read new texts**. You can add **Let Claude send texts** later.
 
 To see the QR code again, run `npm run phone`.
 
