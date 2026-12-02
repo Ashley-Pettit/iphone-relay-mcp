@@ -24,10 +24,14 @@ async function sameSecret(given, expected) {
 
 const asText = (v) => (v == null ? '' : String(v)).trim();
 
-const ROUTES = {
-  '/phone/in': 'receive',
-  '/phone/claim': 'claim',
-  '/phone/sent': 'confirm',
+// The phone's addresses carry its key (/p/<key>/in), so there is only one thing to paste into Shortcuts.
+const PHONE_ROUTES = {
+  in: { method: 'receive', verbs: ['POST'] },
+  next: { method: 'next', verbs: ['GET', 'POST'] },
+  status: { method: 'status', verbs: ['GET'] },
+};
+
+const PC_ROUTES = {
   '/pc/pull': 'pull',
   '/pc/ack': 'ack',
   '/pc/send': 'queue',
@@ -39,14 +43,16 @@ export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/setup' && request.method === 'GET') return setupPage();
-    const method = Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname] : null;
-    if (!method) return json({ error: 'not found' }, 404);
-    if (request.method !== 'POST') return json({ error: 'use POST' }, 405);
+    const [, phoneKey, phoneRoute] = /^\/p\/([^/]+)\/([a-z]+)$/.exec(pathname) ?? [];
+    let route = null;
+    if (phoneRoute && Object.hasOwn(PHONE_ROUTES, phoneRoute)) route = PHONE_ROUTES[phoneRoute];
+    else if (Object.hasOwn(PC_ROUTES, pathname)) route = { method: PC_ROUTES[pathname], verbs: ['POST'] };
+    if (!route) return json({ error: 'not found' }, 404);
 
     // Separate keys, so the one stored in the iPhone shortcut can't queue messages or read the inbox.
-    const key = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
-    const expected = pathname.startsWith('/phone/') ? env.PHONE_KEY : env.PC_KEY;
-    if (!(await sameSecret(key, expected))) return json({ error: 'wrong or missing key' }, 401);
+    const key = phoneKey ?? /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
+    if (!(await sameSecret(key, phoneKey ? env.PHONE_KEY : env.PC_KEY))) return json({ error: 'wrong or missing key' }, 401);
+    if (!route.verbs.includes(request.method)) return json({ error: `use ${route.verbs[0]}` }, 405);
 
     const raw = await request.text();
     if (raw.length > MAX_BODY) return json({ error: 'too large' }, 413);
@@ -59,7 +65,7 @@ export default {
       }
       if (body === null || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'body must be a JSON object' }, 400);
     }
-    const { status = 200, ...result } = await env.RELAY.getByName('main')[method](body);
+    const { status = 200, ...result } = await env.RELAY.getByName('main')[route.method](body);
     return json(result, status);
   },
 };
@@ -101,20 +107,26 @@ export class Relay extends DurableObject {
     this.sql.exec("DELETE FROM outbox WHERE state != 'waiting' AND changed < ?", now - OUTBOX_DAYS * DAY);
   }
 
-  phoneSeen() {
-    this.sql.exec("INSERT OR REPLACE INTO seen VALUES ('phone', ?)", Date.now());
+  phoneDid(what) {
+    this.sql.exec('INSERT OR REPLACE INTO seen VALUES (?, ?)', what, Date.now());
+  }
+
+  /** When the phone last passed on a message and last checked for one to send. */
+  status() {
+    const seen = Object.fromEntries(this.rows("SELECT who, at FROM seen WHERE who IN ('received', 'checked')").map((r) => [r.who, r.at]));
+    return { received: seen.received ?? null, checked: seen.checked ?? null };
   }
 
   // ---- phone side ---------------------------------------------------------------
 
   async receive(body) {
-    this.phoneSeen();
     const text = asText(body.text).slice(0, MAX_TEXT);
     const sender = asText(body.sender).slice(0, 200);
     const number = asText(body.number).slice(0, 200);
     if (!text) return { status: 400, error: '"text" is empty' };
     if (!sender && !number) return { status: 400, error: '"sender" is empty' };
 
+    this.phoneDid('received');
     const hash = [...new Uint8Array(await sha256(JSON.stringify([sender, number, text])))].map((b) => b.toString(16).padStart(2, '0')).join('');
     await this.scheduleTidy();
     this.tidy();
@@ -126,20 +138,14 @@ export class Relay extends DurableObject {
     return { ok: true };
   }
 
-  /** Hand over waiting messages once only: a lost reply means an unsent message, never a double text. */
-  claim() {
-    this.phoneSeen();
+  /** Hand over the next message once only: a lost reply means an unsent message, never a double text. */
+  next() {
+    this.phoneDid('checked');
     this.tidy();
-    const found = this.rows("SELECT id, recipient, text FROM outbox WHERE state = 'waiting' ORDER BY at, rowid LIMIT 5");
-    for (const m of found) this.sql.exec("UPDATE outbox SET state = 'collected', text = '', changed = ? WHERE id = ?", Date.now(), m.id);
-    return { messages: found.map((m) => ({ id: m.id, to: m.recipient, text: m.text })) };
-  }
-
-  confirm(body) {
-    this.phoneSeen();
-    const id = asText(body.id);
-    this.sql.exec("UPDATE outbox SET state = 'sent', changed = ? WHERE id = ? AND state = 'collected'", Date.now(), id);
-    return { ok: this.rows("SELECT 1 FROM outbox WHERE id = ? AND state = 'sent'", id).length > 0 };
+    const m = this.rows("SELECT id, recipient, text FROM outbox WHERE state = 'waiting' ORDER BY at, rowid LIMIT 1")[0];
+    if (!m) return {};
+    this.sql.exec("UPDATE outbox SET state = 'collected', text = '', changed = ? WHERE id = ?", Date.now(), m.id);
+    return { to: m.recipient, text: m.text };
   }
 
   // ---- computer side ------------------------------------------------------------
@@ -147,7 +153,7 @@ export class Relay extends DurableObject {
   pull() {
     this.tidy();
     const messages = this.rows('SELECT id, at, sender, number, text FROM inbox ORDER BY at, rowid LIMIT 200');
-    return { messages, phoneSeen: this.rows("SELECT at FROM seen WHERE who = 'phone'")[0]?.at ?? null };
+    return { messages, phone: this.status() };
   }
 
   ack(body) {

@@ -30,12 +30,12 @@ export class RelayClient {
     return data;
   }
 
-  /** Save new messages here, then delete them from the relay. Returns when the phone last made contact. */
+  /** Save new messages here, then delete them from the relay. Returns when the phone last passed on and checked for messages. */
   async sync(store) {
-    let phoneSeen = null;
+    let phone = null;
     for (;;) {
       const pulled = await this.call('/pc/pull');
-      phoneSeen = pulled.phoneSeen;
+      phone = pulled.phone;
       if (!pulled.messages.length) break;
       store.saveIncoming(pulled.messages);
       await this.call('/pc/ack', { ids: pulled.messages.map((m) => m.id) });
@@ -46,7 +46,7 @@ export class RelayClient {
         if (open.has(m.id)) store.setState(m.id, m.state);
       }
     }
-    return phoneSeen;
+    return phone;
   }
 
   /** Queue once, retrying an unclear failure with the same id so it can't be queued twice. */

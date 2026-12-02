@@ -34,8 +34,11 @@ after(async () => {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-async function post(route, body, key = route.startsWith('/phone/') ? 'phone-test' : 'pc-test') {
-  const res = await fetch(url + route, { method: 'POST', headers: key ? { authorization: `Bearer ${key}` } : {}, body: body && JSON.stringify(body) });
+const phone = (route, body, key = 'phone-test') => request(`/p/${key}/${route}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body) });
+const post = (route, body, key = 'pc-test') => request(route, { method: 'POST', headers: key ? { authorization: `Bearer ${key}` } : {}, body: body && JSON.stringify(body) });
+
+async function request(route, init) {
+  const res = await fetch(url + route, init);
   return { status: res.status, ...(await res.json()) };
 }
 
@@ -57,24 +60,27 @@ test('puts phone numbers in one form', () => {
 });
 
 test('each key only opens its own side', async () => {
-  assert.equal((await post('/phone/in', { sender: 'x', text: 'x' }, null)).status, 401);
+  assert.equal((await phone('in', { sender: 'x', text: 'x' }, 'wrong')).status, 401);
   assert.equal((await post('/pc/pull', {}, 'phone-test')).status, 401);
   assert.equal((await post('/pc/send', {}, 'phone-test')).status, 401);
-  assert.equal((await post('/phone/claim', {}, 'pc-test')).status, 401);
+  assert.equal((await phone('next', null, 'pc-test')).status, 401);
   assert.equal((await post('/toString', {})).status, 404);
-  assert.equal((await fetch(`${url}/pc/pull`)).status, 405);
+  assert.equal((await phone('constructor')).status, 404);
+  assert.equal((await phone('in')).status, 405);
+  assert.equal((await fetch(`${url}/pc/pull`)).status, 401);
   const page = await fetch(`${url}/setup`);
   assert.equal(page.status, 200);
   assert.doesNotMatch(await page.text(), /phone-test|pc-test/);
 });
 
 test('reads messages the phone passes on, then clears them from the relay', async () => {
-  assert.match((await tool('iphone_status')).text, /never/);
-  await post('/phone/in', { sender: 'Alice Example', number: '07700 900001', text: 'Lunch on Friday?' });
-  await post('/phone/in', { sender: '+44 7700 900001', text: 'Say 12:30' });
-  await post('/phone/in', { sender: 'Bob Example', number: '07700 900002\n07700 900003', text: 'Who has the keys? 100%' });
-  assert.equal((await post('/phone/in', { sender: 'Bob Example', number: '07700 900002\n07700 900003', text: 'Who has the keys? 100%' })).repeat, true);
-  assert.equal((await post('/phone/in', { sender: 'Bob', text: ' ' })).status, 400);
+  assert.match((await tool('iphone_status')).text, /passed on a message: never/);
+  assert.equal((await phone('status')).received, null);
+  await phone('in', { sender: 'Alice Example', number: '07700 900001', text: 'Lunch on Friday?' });
+  await phone('in', { sender: '+44 7700 900001', text: 'Say 12:30' });
+  await phone('in', { sender: 'Bob Example', number: '07700 900002\n07700 900003', text: 'Who has the keys? 100%' });
+  assert.equal((await phone('in', { sender: 'Bob Example', number: '07700 900002\n07700 900003', text: 'Who has the keys? 100%' })).repeat, true);
+  assert.equal((await phone('in', { sender: 'Bob', text: ' ' })).status, 400);
 
   const all = await tool('iphone_read_messages');
   assert.equal(all.text.split('\n').length, 3);
@@ -83,23 +89,22 @@ test('reads messages the phone passes on, then clears them from the relay', asyn
   assert.equal((await tool('iphone_search_messages', { query: '0%' })).text.split('\n').length, 1);
   assert.match((await tool('iphone_list_chats')).text, /Bob Example - id name:bob example/);
   assert.deepEqual((await post('/pc/pull')).messages, []);
-  assert.doesNotMatch((await tool('iphone_status')).text, /never/);
+  assert.match((await tool('iphone_status')).text, /passed on a message: 20.*\n.*to send: never/);
+  assert.ok((await phone('status')).received);
 });
 
-test('queues a message, hands it to the phone once, and reports it sent', async () => {
+test('queues a message, and hands it to the phone once', async () => {
   const queued = await tool('iphone_send_message', { to: 'alice example', message: 'See you then' });
   assert.match(queued.text, /Queued for Alice Example \(\+447700900001\)\. Not sent yet/);
   const id = queuedId(queued.text);
   assert.match((await tool('iphone_outbox')).text, /waiting for the phone/);
 
   // Two automations checking in together must not both get it.
-  const claims = await Promise.all([post('/phone/claim'), post('/phone/claim')]);
-  assert.deepEqual(claims.flatMap((c) => c.messages), [{ id, to: '+447700900001', text: 'See you then' }]);
-  assert.match((await tool('iphone_outbox')).text, /has not confirmed/);
+  const got = await Promise.all([phone('next'), phone('next')]);
+  assert.deepEqual(got.filter((m) => m.text), [{ status: 200, to: '+447700900001', text: 'See you then' }]);
+  assert.match((await tool('iphone_outbox')).text, /picked it up/);
   assert.equal((await tool('iphone_cancel_message', { id })).isError, true);
 
-  assert.equal((await post('/phone/sent', { id })).ok, true);
-  assert.match((await tool('iphone_outbox')).text, /reported it sent/);
   assert.match((await tool('iphone_read_messages', { chat: 'Alice' })).text, /Me: See you then$/);
 });
 
@@ -109,19 +114,19 @@ test('asks rather than guessing who to text', async () => {
   assert.match(bob.text, /several numbers.*\+447700900002, \+447700900003/);
   assert.ok((await tool('iphone_send_message', { to: 'Nobody', message: 'Hi' })).isError);
   assert.match((await tool('iphone_send_message', { to: 'example', message: 'Hi' })).text, /matches several chats/);
-  assert.deepEqual((await post('/phone/claim')).messages, []);
+  assert.deepEqual(await phone('next'), { status: 200 });
 
   const picked = await tool('iphone_send_message', { to: '07700 900003', message: 'Hi Bob' });
   assert.match(picked.text, /Queued for Bob Example \(\+447700900003\)/);
   const id = queuedId(picked.text);
   assert.match((await tool('iphone_cancel_message', { id })).text, /Cancelled/);
-  assert.deepEqual((await post('/phone/claim')).messages, []);
+  assert.deepEqual(await phone('next'), { status: 200 });
 });
 
 test('drops a message the phone never collected', async () => {
   await post('/pc/send', { id: 'short', to: '199', text: 'late', minutes: 0.001 });
   await new Promise((r) => setTimeout(r, 120));
-  assert.deepEqual((await post('/phone/claim')).messages, []);
+  assert.deepEqual(await phone('next'), { status: 200 });
   assert.equal((await post('/pc/outbox')).messages.find((m) => m.id === 'short').state, 'expired');
 });
 

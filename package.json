@@ -2,6 +2,7 @@
   "name": "iphone-relay-mcp",
   "version": "0.1.0",
   "description": "MCP connector that lets Claude read new iPhone messages and queue messages to send, through iPhone Shortcuts and a private Cloudflare relay",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "bin": {

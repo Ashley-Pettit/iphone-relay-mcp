@@ -80,7 +80,7 @@ export class Store {
   }
 
   unsettled() {
-    return this.db.prepare("SELECT id FROM messages WHERE from_me = 1 AND state IN ('waiting', 'collected', 'unknown')").all().map((m) => m.id);
+    return this.db.prepare("SELECT id FROM messages WHERE from_me = 1 AND state IN ('waiting', 'unknown')").all().map((m) => m.id);
   }
 
   outgoing(limit) {
